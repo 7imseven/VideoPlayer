@@ -1,0 +1,58 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+/* Begin PBXBuildFile section */
+  A001 /* CalculatorVaultApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A101; };
+  A002 /* CalculatorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A102; };
+  A003 /* CalculatorHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A103; };
+  A004 /* ToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A104; };
+  A005 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A105; };
+  A006 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A106; };
+/* End PBXBuildFile section */
+/* Begin PBXFileReference section */
+  A101 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalculatorVaultApp.swift; sourceTree = "<group>"; };
+  A102 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalculatorEngine.swift; sourceTree = "<group>"; };
+  A103 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalculatorHomeView.swift; sourceTree = "<group>"; };
+  A104 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolsView.swift; sourceTree = "<group>"; };
+  A105 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+  A106 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+  A107 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+  A108 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = CalculatorVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+/* Begin PBXGroup section */
+  A201 = {isa = PBXGroup; children = (A202, A108); sourceTree = "<group>"; };
+  A202 = {isa = PBXGroup; children = (A101, A203, A204, A107); path = CalculatorVault; sourceTree = "<group>"; };
+  A203 = {isa = PBXGroup; children = (A102); path = Models; sourceTree = "<group>"; };
+  A204 = {isa = PBXGroup; children = (A103, A104, A105, A106); path = Views; sourceTree = "<group>"; };
+/* End PBXGroup section */
+/* Begin PBXNativeTarget section */
+  A301 = {isa = PBXNativeTarget; buildConfigurationList = A401; buildPhases = (A501, A502, A503); buildRules = (); dependencies = (); name = CalculatorVault; productName = CalculatorVault; productReference = A108; productType = "com.apple.product-type.application"; };
+/* End PBXNativeTarget section */
+/* Begin PBXProject section */
+  A601 = {isa = PBXProject; attributes = { LastUpgradeCheck = 1600; TargetAttributes = { A301 = { CreatedOnToolsVersion = 16.0; }; }; }; buildConfigurationList = A402; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, "zh-Hans"); mainGroup = A201; productRefGroup = A201; projectDirPath = ""; projectRoot = ""; targets = (A301); };
+/* End PBXProject section */
+/* Begin PBXResourcesBuildPhase section */
+  A501 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+/* Begin PBXSourcesBuildPhase section */
+  A502 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A001, A002, A003, A004, A005, A006); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+/* Begin PBXFrameworksBuildPhase section */
+  A503 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+/* Begin XCBuildConfiguration section */
+  A701 = {isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; CLANG_CXX_LANGUAGE_STANDARD = "gnu++20"; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; }; name = Debug; };
+  A702 = {isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO; CLANG_CXX_LANGUAGE_STANDARD = "gnu++20"; CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; }; name = Release; };
+  A703 = {isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Manual; CURRENT_PROJECT_VERSION = 1; DEVELOPMENT_TEAM = ""; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = CalculatorVault/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = com.personal.multicalc; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+  A704 = {isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Manual; CURRENT_PROJECT_VERSION = 1; DEVELOPMENT_TEAM = ""; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = CalculatorVault/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = com.personal.multicalc; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+/* End XCBuildConfiguration section */
+/* Begin XCConfigurationList section */
+  A401 = {isa = XCConfigurationList; buildConfigurations = (A703, A704); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A402 = {isa = XCConfigurationList; buildConfigurations = (A701, A702); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+ };
+ rootObject = A601;
+}
