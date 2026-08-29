@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import Combine
 import SwiftUI
 import UIKit
@@ -170,19 +171,18 @@ private struct VideoPlayerScreen: View {
     @State private var isScrubbing = false
     @State private var previewImage: UIImage?
     @State private var lastPreviewRequest = Date.distantPast
-    @State private var isFullscreen = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(spacing: 0) {
                     if let player {
-                        ZoomablePlayerSurface(player: player).aspectRatio(16/9, contentMode: .fit)
-                    } else { ProgressView().frame(maxWidth: .infinity).frame(height: 230) }
+                        SystemPlayerView(player: player, onSeek: { seconds in currentTime = seconds })
+                    } else { ProgressView().frame(maxWidth: .infinity).frame(height: 320) }
                 }
+                .frame(height: max(320, UIScreen.main.bounds.height * 0.48))
                 .background(.black)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(alignment: .bottomTrailing) { Text("双指缩放").font(.caption2.weight(.medium)).padding(8).background(.black.opacity(0.55), in: Capsule()).padding(10) }
 
                 VStack(alignment: .leading, spacing: 7) {
                     Text(video.title).font(.title3.bold())
@@ -190,13 +190,20 @@ private struct VideoPlayerScreen: View {
                 }
 
                 VStack(spacing: 8) {
-                    if isScrubbing, let previewImage {
-                        Image(uiImage: previewImage).resizable().scaledToFill().frame(width: 150, height: 84).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    }
-                    Slider(value: Binding(get: { currentTime }, set: { value in currentTime = value; requestPreview(at: value) }), in: 0...max(duration, 1), onEditingChanged: { editing in
+                    ZStack(alignment: .bottom) {
+                        Slider(value: Binding(get: { currentTime }, set: { value in currentTime = value; requestPreview(at: value) }), in: 0...max(duration, 1), onEditingChanged: { editing in
                         isScrubbing = editing
                         if !editing { seek(to: currentTime); previewImage = nil }
                     })
+                        .padding(.top, isScrubbing ? 102 : 0)
+                        if isScrubbing, let previewImage {
+                            VStack(spacing: 5) {
+                                Image(uiImage: previewImage).resizable().scaledToFill().frame(width: 152, height: 86).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                Text(timeText(currentTime)).font(.caption.monospacedDigit()).padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.7), in: Capsule())
+                            }
+                            .offset(y: -27)
+                        }
+                    }
                     HStack { Text(timeText(currentTime)); Spacer(); Text(timeText(duration)) }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
 
@@ -210,14 +217,11 @@ private struct VideoPlayerScreen: View {
                     wideControl("bookmark.fill", title: "收藏当前节点") { beginBookmark() }
                     wideControl("list.bullet", title: "收藏列表") { showBookmarks = true }
                 }
-                wideControl(isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", title: isFullscreen ? "退出全屏" : "全屏横屏播放") { toggleFullscreen() }
             }.padding(20)
         }
         .background(Color.black.ignoresSafeArea())
         .navigationTitle("正在播放")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(isFullscreen ? .hidden : .visible, for: .navigationBar)
-        .statusBarHidden(isFullscreen)
         .onAppear {
             if player == nil {
                 let newPlayer = AVPlayer(url: store.fileURL(for: video))
@@ -227,6 +231,7 @@ private struct VideoPlayerScreen: View {
         }
         .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in
             guard let player else { return }
+            isPlaying = player.timeControlStatus == .playing
             let playerDuration = player.currentItem?.duration.seconds ?? 0
             if playerDuration.isFinite, playerDuration > 0 { duration = playerDuration }
             if !isScrubbing { let seconds = player.currentTime().seconds; if seconds.isFinite { currentTime = seconds } }
@@ -245,7 +250,6 @@ private struct VideoPlayerScreen: View {
     private func togglePlay() { guard let player else { return }; isPlaying.toggle(); isPlaying ? player.playImmediately(atRate: rate) : player.pause() }
     private func toggleRate() { guard let player else { return }; rate = rate == 1 ? 2 : 1; if isPlaying { player.rate = rate } }
     private func beginBookmark() { guard let seconds = player?.currentTime().seconds else { return }; bookmarkSeconds = seconds; showBookmarkEditor = true }
-    private func toggleFullscreen() { isFullscreen.toggle(); OrientationLock.set(isFullscreen ? .landscape : .portrait) }
     private func timeText(_ seconds: Double) -> String { guard seconds.isFinite else { return "00:00" }; let value = max(0, Int(seconds)); return value >= 3600 ? String(format: "%d:%02d:%02d", value / 3600, (value / 60) % 60, value % 60) : String(format: "%02d:%02d", value / 60, value % 60) }
     private func requestPreview(at seconds: Double) {
         guard Date().timeIntervalSince(lastPreviewRequest) > 0.12 else { return }
@@ -261,30 +265,102 @@ private struct VideoPlayerScreen: View {
     }
 }
 
-private struct ZoomablePlayerSurface: UIViewRepresentable {
+/// Uses Apple's production player UI instead of a hand-built AVPlayerLayer.
+/// It provides the native full-screen transition, exit control, AirPlay and transport bar.
+private struct SystemPlayerView: UIViewControllerRepresentable {
     let player: AVPlayer
-    func makeUIView(context: Context) -> PlayerSurface { PlayerSurface(player: player) }
-    func updateUIView(_ view: PlayerSurface, context: Context) { view.playerLayer.player = player }
-    final class PlayerSurface: UIView {
-        override class var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
-        private var zoomScale: CGFloat = 1
-        private var offset = CGPoint.zero
-        init(player: AVPlayer) {
-            super.init(frame: .zero)
-            playerLayer.player = player
-            playerLayer.videoGravity = .resizeAspect
-            addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:))))
-            addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
-            let doubleTap = UITapGestureRecognizer(target: self, action: #selector(resetZoom))
-            doubleTap.numberOfTapsRequired = 2
-            addGestureRecognizer(doubleTap)
+    let onSeek: (Double) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(player: player, onSeek: onSeek) }
+
+    func makeUIViewController(context: Context) -> AVPlayerViewController {
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.delegate = context.coordinator
+        controller.showsPlaybackControls = true
+        controller.allowsPictureInPicturePlayback = true
+        controller.entersFullScreenWhenPlaybackBegins = false
+        controller.exitsFullScreenWhenPlaybackEnds = false
+        controller.view.backgroundColor = .black
+        controller.loadViewIfNeeded()
+        context.coordinator.attachPanGesture(to: controller)
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player { controller.player = player }
+    }
+
+    final class Coordinator: NSObject, AVPlayerViewControllerDelegate, UIGestureRecognizerDelegate {
+        let player: AVPlayer
+        let onSeek: (Double) -> Void
+        private var startTime = 0.0
+        private weak var indicator: UILabel?
+
+        init(player: AVPlayer, onSeek: @escaping (Double) -> Void) {
+            self.player = player
+            self.onSeek = onSeek
         }
-        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-        @objc private func pinch(_ recognizer: UIPinchGestureRecognizer) { if recognizer.state == .changed || recognizer.state == .ended { zoomScale = min(max(recognizer.scale, 1), 3); applyTransform() } }
-        @objc private func pan(_ recognizer: UIPanGestureRecognizer) { guard zoomScale > 1 else { return }; offset = recognizer.translation(in: self); applyTransform() }
-        @objc private func resetZoom() { zoomScale = 1; offset = .zero; transform = .identity }
-        private func applyTransform() { transform = CGAffineTransform(translationX: offset.x, y: offset.y).scaledBy(x: zoomScale, y: zoomScale) }
+
+        func attachPanGesture(to controller: AVPlayerViewController) {
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+            pan.delegate = self
+            pan.cancelsTouchesInView = false
+            controller.view.addGestureRecognizer(pan)
+
+            let indicator = UILabel()
+            indicator.textAlignment = .center
+            indicator.font = .monospacedDigitSystemFont(ofSize: 15, weight: .semibold)
+            indicator.textColor = .white
+            indicator.backgroundColor = UIColor.black.withAlphaComponent(0.72)
+            indicator.layer.cornerRadius = 16
+            indicator.clipsToBounds = true
+            indicator.alpha = 0
+            indicator.translatesAutoresizingMaskIntoConstraints = false
+            guard let overlay = controller.contentOverlayView else { return }
+            overlay.addSubview(indicator)
+            NSLayoutConstraint.activate([
+                indicator.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+                indicator.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
+                indicator.widthAnchor.constraint(greaterThanOrEqualToConstant: 112),
+                indicator.heightAnchor.constraint(equalToConstant: 42)
+            ])
+            self.indicator = indicator
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+
+        @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard let view = recognizer.view else { return }
+            let duration = player.currentItem?.duration.seconds ?? 0
+            guard duration.isFinite, duration > 0 else { return }
+            if recognizer.state == .began { startTime = max(0, player.currentTime().seconds) }
+            let translation = recognizer.translation(in: view)
+            let target = min(max(startTime + Double(translation.x / max(view.bounds.width, 1)) * duration, 0), duration)
+            indicator?.text = timeText(target)
+            indicator?.alpha = recognizer.state == .ended || recognizer.state == .cancelled ? 0 : 1
+            if recognizer.state == .ended || recognizer.state == .cancelled {
+                player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                onSeek(target)
+            }
+        }
+
+        func playerViewController(_ playerViewController: AVPlayerViewController, willBeginFullScreenPresentationWithAnimationCoordinator coordinator: UIViewControllerTransitionCoordinator) {
+            OrientationLock.set(.allButUpsideDown)
+        }
+
+        func playerViewController(_ playerViewController: AVPlayerViewController, willEndFullScreenPresentationWithAnimationCoordinator coordinator: UIViewControllerTransitionCoordinator) {
+            OrientationLock.set(.portrait)
+        }
+
+        private func timeText(_ seconds: Double) -> String {
+            let value = max(0, Int(seconds))
+            return value >= 3600 ? String(format: "%d:%02d:%02d", value / 3600, (value / 60) % 60, value % 60) : String(format: "%02d:%02d", value / 60, value % 60)
+        }
     }
 }
 
