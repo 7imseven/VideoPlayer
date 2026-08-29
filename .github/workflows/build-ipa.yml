@@ -19,7 +19,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$RUNNER_TEMP/$SCHEME.xcarchive/Products/Applications/$SCHEME.app" "$RUNNER_TEMP/Payload/"
-          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/Payload" "$RUNNER_TEMP/$SCHEME-unsigned.ipa"
+          cd "$RUNNER_TEMP"
+          zip -qry "$RUNNER_TEMP/$SCHEME-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
           name: CalculatorVault-unsigned-IPA
