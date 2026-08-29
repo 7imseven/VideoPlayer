@@ -6,6 +6,8 @@ struct CalculatorHomeView: View {
     @State private var result = "0"
     @State private var history: [Calculation] = []
     @State private var showHistory = false
+    @State private var showVault = false
+    @StateObject private var videoLibrary = VideoLibraryStore()
 
     enum Tab: String, CaseIterable {
         case calculator = "计算"
@@ -47,6 +49,7 @@ struct CalculatorHomeView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .fullScreenCover(isPresented: $showVault) { VideoVaultView(store: videoLibrary) }
     }
 
     private var calculator: some View {
@@ -158,6 +161,12 @@ struct CalculatorHomeView: View {
             expression = finalResult
         default:
             expression += key == "−" ? "-" : key
+            if expression == "777+++" {
+                expression = ""
+                result = "0"
+                showVault = true
+                return
+            }
             refreshResult()
         }
     }
