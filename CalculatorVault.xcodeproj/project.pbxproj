@@ -13,6 +13,7 @@
   A006 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A106; };
   A007 /* VideoLibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A109; };
   A008 /* VideoVaultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A110; };
+  A009 /* OrientationLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A111; };
 /* End PBXBuildFile section */
 /* Begin PBXFileReference section */
   A101 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalculatorVaultApp.swift; sourceTree = "<group>"; };
@@ -25,10 +26,11 @@
   A108 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = CalculatorVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
   A109 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLibraryStore.swift; sourceTree = "<group>"; };
   A110 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoVaultView.swift; sourceTree = "<group>"; };
+  A111 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationLock.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 /* Begin PBXGroup section */
   A201 = {isa = PBXGroup; children = (A202, A108); sourceTree = "<group>"; };
-  A202 = {isa = PBXGroup; children = (A101, A203, A204, A107); path = CalculatorVault; sourceTree = "<group>"; };
+  A202 = {isa = PBXGroup; children = (A101, A111, A203, A204, A107); path = CalculatorVault; sourceTree = "<group>"; };
   A203 = {isa = PBXGroup; children = (A102, A109); path = Models; sourceTree = "<group>"; };
   A204 = {isa = PBXGroup; children = (A103, A104, A105, A106, A110); path = Views; sourceTree = "<group>"; };
 /* End PBXGroup section */
@@ -42,7 +44,7 @@
   A501 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 /* Begin PBXSourcesBuildPhase section */
-  A502 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A001, A002, A003, A004, A005, A006, A007, A008); runOnlyForDeploymentPostprocessing = 0; };
+  A502 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A001, A002, A003, A004, A005, A006, A007, A008, A009); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 /* Begin PBXFrameworksBuildPhase section */
   A503 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };

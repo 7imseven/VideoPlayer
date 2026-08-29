@@ -1,5 +1,7 @@
-import AVKit
+import AVFoundation
+import Combine
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct VideoVaultView: View {
@@ -7,30 +9,63 @@ struct VideoVaultView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedCategoryID: UUID?
     @State private var isImporting = false
-    @State private var showAddCategory = false
-    @State private var categoryName = ""
+    @State private var showCategoryManager = false
     @State private var importError: String?
+    @State private var videoToRename: VaultVideo?
+    @State private var renameText = ""
+    @State private var searchText = ""
+    @State private var sortOrder: SortOrder = .recent
+    @State private var importCount = 0
+
+    private enum SortOrder: String, CaseIterable, Identifiable { case recent = "最近导入", title = "名称"; var id: String { rawValue } }
 
     private var visibleVideos: [VaultVideo] {
-        store.videos.filter { selectedCategoryID == nil || $0.categoryID == selectedCategoryID }
-            .sorted { $0.importedAt > $1.importedAt }
+        let filtered = store.videos.filter { video in
+            (selectedCategoryID == nil || video.categoryID == selectedCategoryID) && (searchText.isEmpty || video.title.localizedCaseInsensitiveContains(searchText))
+        }
+        return filtered.sorted { sortOrder == .recent ? $0.importedAt > $1.importedAt : $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                LinearGradient(colors: [.black, Color(red: 0.04, green: 0.07, blue: 0.12)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("我的视频").font(.title2.bold())
+                                Text("仅保存在本机私有空间").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button { isImporting = true } label: { Label("导入视频", systemImage: "plus") }
+                                .buttonStyle(.borderedProminent).tint(.cyan)
+                        }
+
                         categoryBar
+                        if importCount > 0 { ProgressView("正在导入 \(importCount) 个视频…") }
+                        Button { showCategoryManager = true } label: {
+                            Label("分类管理", systemImage: "folder.badge.gearshape")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+
                         if visibleVideos.isEmpty {
-                            ContentUnavailableView("还没有视频", systemImage: "film", description: Text("从“文件”导入视频后，它会保存在此 App 的私有空间。"))
-                                .frame(maxWidth: .infinity, minHeight: 300)
+                            ContentUnavailableView("还没有视频", systemImage: "film", description: Text("点击“导入视频”从文件 App 添加视频。"))
+                                .frame(maxWidth: .infinity, minHeight: 260)
                         } else {
                             LazyVStack(spacing: 12) {
                                 ForEach(visibleVideos) { video in
-                                    NavigationLink { VideoPlayerScreen(store: store, video: video) } label: { VideoRow(video: video, categoryName: store.categories.first(where: { $0.id == video.categoryID })?.name) }
-                                        .contextMenu { Button(role: .destructive) { store.delete(video: video) } label: { Label("删除视频", systemImage: "trash") } }
+                                    NavigationLink { VideoPlayerScreen(store: store, video: video) } label: {
+                                        VideoRow(video: video, categoryName: store.categories.first(where: { $0.id == video.categoryID })?.name, thumbnailURL: store.thumbnailURL(for: video))
+                                    }
+                                    .contextMenu {
+                                        Button { videoToRename = video; renameText = video.title } label: { Label("重命名", systemImage: "pencil") }
+                                        Menu { Button("未分类") { store.move(video: video, to: nil) }; ForEach(store.categories) { category in Button(category.name) { store.move(video: video, to: category.id) } } } label: { Label("移动到分类", systemImage: "folder") }
+                                        Button(role: .destructive) { store.delete(video: video) } label: { Label("删除视频", systemImage: "trash") }
+                                    }
                                 }
                             }
                         }
@@ -38,22 +73,26 @@ struct VideoVaultView: View {
                 }
             }
             .navigationTitle("视频资料库")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("返回") { dismiss() } }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { showAddCategory = true } label: { Image(systemName: "folder.badge.plus") }
-                    Button { isImporting = true } label: { Image(systemName: "plus") }
+                ToolbarItem(placement: .topBarTrailing) { Menu { Picker("排序", selection: $sortOrder) { ForEach(SortOrder.allCases) { Text($0.rawValue).tag($0) } } } label: { Image(systemName: "arrow.up.arrow.down") } }
+            }
+            .searchable(text: $searchText, prompt: "搜索视频名称")
+            .fileImporter(isPresented: $isImporting, allowedContentTypes: [.movie], allowsMultipleSelection: true) { result in
+                do {
+                    let urls = try result.get()
+                    importCount = urls.count
+                    for url in urls { try store.importVideo(from: url, categoryID: selectedCategoryID); importCount -= 1 }
                 }
-            }
-            .fileImporter(isPresented: $isImporting, allowedContentTypes: [.movie]) { result in
-                do { try store.importVideo(from: try result.get(), categoryID: selectedCategoryID) }
                 catch { importError = "导入失败：\(error.localizedDescription)" }
+                importCount = 0
             }
-            .alert("新建分类", isPresented: $showAddCategory) {
-                TextField("分类名称", text: $categoryName)
-                Button("取消", role: .cancel) { categoryName = "" }
-                Button("添加") { store.addCategory(named: categoryName); categoryName = "" }
+            .sheet(isPresented: $showCategoryManager) { CategoryManager(store: store) }
+            .alert("重命名视频", isPresented: Binding(get: { videoToRename != nil }, set: { if !$0 { videoToRename = nil } })) {
+                TextField("视频名称", text: $renameText)
+                Button("取消", role: .cancel) { videoToRename = nil }
+                Button("保存") { if let videoToRename { store.rename(video: videoToRename, to: renameText) }; videoToRename = nil }
             }
             .alert("无法导入视频", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) { Button("好", role: .cancel) {} } message: { Text(importError ?? "") }
         }
@@ -74,17 +113,46 @@ struct VideoVaultView: View {
 
 private struct CategoryPill: View {
     let title: String; let selected: Bool; let action: () -> Void
-    var body: some View { Button(title, action: action).buttonStyle(.borderedProminent).tint(selected ? .cyan : .gray.opacity(0.4)) }
+    var body: some View { Button(title, action: action).buttonStyle(.borderedProminent).tint(selected ? .cyan : .gray.opacity(0.35)) }
+}
+
+private struct CategoryManager: View {
+    @ObservedObject var store: VideoLibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("新建分类") { HStack { TextField("例如：课程", text: $name); Button("添加") { store.addCategory(named: name); name = "" }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) } }
+                Section("已有分类") { ForEach(store.categories) { category in Text(category.name) }.onDelete { indexSet in for index in indexSet.sorted(by: >) { store.deleteCategory(store.categories[index]) } } }
+            }
+            .navigationTitle("分类管理")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
+        }
+    }
 }
 
 private struct VideoRow: View {
-    let video: VaultVideo; let categoryName: String?
+    let video: VaultVideo; let categoryName: String?; let thumbnailURL: URL?
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: "play.rectangle.fill").font(.system(size: 34)).foregroundStyle(.cyan)
-            VStack(alignment: .leading, spacing: 5) { Text(video.title).font(.headline).lineLimit(1); Text(categoryName ?? "未分类").font(.caption).foregroundStyle(.secondary) }
+            ThumbnailImage(url: thumbnailURL).frame(width: 118, height: 70).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(video.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                Label(categoryName ?? "未分类", systemImage: "folder").font(.caption).foregroundStyle(.secondary)
+            }
             Spacer(); Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-        }.padding(16).background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }.padding(10).background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+private struct ThumbnailImage: View {
+    let url: URL?
+    var body: some View {
+        Group {
+            if let url, let image = UIImage(contentsOfFile: url.path) { Image(uiImage: image).resizable().scaledToFill() }
+            else { ZStack { Color.white.opacity(0.10); Image(systemName: "play.rectangle.fill").font(.title2).foregroundStyle(.cyan) } }
+        }.clipped()
     }
 }
 
@@ -92,54 +160,162 @@ private struct VideoPlayerScreen: View {
     @ObservedObject var store: VideoLibraryStore
     let video: VaultVideo
     @State private var player: AVPlayer?
+    @State private var isPlaying = false
     @State private var rate: Float = 1
     @State private var showBookmarks = false
+    @State private var showBookmarkEditor = false
+    @State private var bookmarkSeconds = 0.0
+    @State private var currentTime = 0.0
+    @State private var duration = 0.0
+    @State private var isScrubbing = false
+    @State private var previewImage: UIImage?
+    @State private var lastPreviewRequest = Date.distantPast
+    @State private var isFullscreen = false
 
     var body: some View {
-        VStack(spacing: 20) {
-            Group {
-                if let player { VideoPlayer(player: player).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous)) }
-                else { ProgressView().frame(height: 230) }
-            }.frame(maxWidth: .infinity).aspectRatio(16/9, contentMode: .fit)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(spacing: 0) {
+                    if let player {
+                        ZoomablePlayerSurface(player: player).aspectRatio(16/9, contentMode: .fit)
+                    } else { ProgressView().frame(maxWidth: .infinity).frame(height: 230) }
+                }
+                .background(.black)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(alignment: .bottomTrailing) { Text("双指缩放").font(.caption2.weight(.medium)).padding(8).background(.black.opacity(0.55), in: Capsule()).padding(10) }
 
-            HStack(spacing: 18) {
-                control("gobackward.15") { seek(by: -15) }
-                control(rate == 2 ? "2x" : "1x") { toggleRate() }
-                control("goforward.15") { seek(by: 15) }
-                control("bookmark") { saveBookmark() }
-                control("list.bullet") { showBookmarks = true }
-            }
-            Spacer()
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(video.title).font(.title3.bold())
+                    Text("本地视频 · 播放进度仅保存在本机").font(.caption).foregroundStyle(.secondary)
+                }
+
+                VStack(spacing: 8) {
+                    if isScrubbing, let previewImage {
+                        Image(uiImage: previewImage).resizable().scaledToFill().frame(width: 150, height: 84).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    Slider(value: Binding(get: { currentTime }, set: { value in currentTime = value; requestPreview(at: value) }), in: 0...max(duration, 1), onEditingChanged: { editing in
+                        isScrubbing = editing
+                        if !editing { seek(to: currentTime); previewImage = nil }
+                    })
+                    HStack { Text(timeText(currentTime)); Spacer(); Text(timeText(duration)) }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 12) {
+                    control("gobackward.15", label: "后退") { seek(by: -15) }
+                    control(isPlaying ? "pause.fill" : "play.fill", label: isPlaying ? "暂停" : "播放") { togglePlay() }
+                    control("goforward.15", label: "前进") { seek(by: 15) }
+                    control(rate == 2 ? "2x" : "1x", label: "倍速") { toggleRate() }
+                }
+                HStack(spacing: 12) {
+                    wideControl("bookmark.fill", title: "收藏当前节点") { beginBookmark() }
+                    wideControl("list.bullet", title: "收藏列表") { showBookmarks = true }
+                }
+                wideControl(isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right", title: isFullscreen ? "退出全屏" : "全屏横屏播放") { toggleFullscreen() }
+            }.padding(20)
         }
-        .padding(20)
         .background(Color.black.ignoresSafeArea())
-        .navigationTitle(video.title)
+        .navigationTitle("正在播放")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if player == nil { player = AVPlayer(url: store.fileURL(for: video)) } }
-        .onDisappear { player?.pause() }
-        .sheet(isPresented: $showBookmarks) { BookmarkList(bookmarks: store.bookmarks(for: video.id)) { seek(to: $0.seconds); showBookmarks = false } }
+        .toolbar(isFullscreen ? .hidden : .visible, for: .navigationBar)
+        .statusBarHidden(isFullscreen)
+        .onAppear {
+            if player == nil {
+                let newPlayer = AVPlayer(url: store.fileURL(for: video))
+                if let position = video.lastPlaybackSeconds, position > 0 { newPlayer.seek(to: CMTime(seconds: position, preferredTimescale: 600)); currentTime = position }
+                player = newPlayer
+            }
+        }
+        .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in
+            guard let player else { return }
+            let playerDuration = player.currentItem?.duration.seconds ?? 0
+            if playerDuration.isFinite, playerDuration > 0 { duration = playerDuration }
+            if !isScrubbing { let seconds = player.currentTime().seconds; if seconds.isFinite { currentTime = seconds } }
+        }
+        .onDisappear { player?.pause(); store.updatePlaybackPosition(videoID: video.id, seconds: currentTime); OrientationLock.set(.portrait); isPlaying = false }
+        .sheet(isPresented: $showBookmarks) { BookmarkList(store: store, bookmarks: store.bookmarks(for: video.id)) { seek(to: $0.seconds); showBookmarks = false } }
+        .sheet(isPresented: $showBookmarkEditor) { BookmarkEditor(seconds: bookmarkSeconds) { note in store.addBookmark(videoID: video.id, at: bookmarkSeconds, note: note); showBookmarkEditor = false } }
     }
 
-    private func control(_ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Group {
-                if symbol.hasSuffix("x") { Text(symbol).font(.headline) }
-                else { Image(systemName: symbol).font(.title3) }
-            }
-            .frame(width: 46, height: 46)
-            .background(.white.opacity(0.13), in: Circle())
+    private func control(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { VStack(spacing: 7) { if symbol.hasSuffix("x") { Text(symbol).font(.headline) } else { Image(systemName: symbol).font(.title3) }; Text(label).font(.caption2) }.frame(maxWidth: .infinity).padding(.vertical, 12).background(.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 15, style: .continuous)) }
+    }
+    private func wideControl(_ symbol: String, title: String, action: @escaping () -> Void) -> some View { Button(action: action) { Label(title, systemImage: symbol).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 15).background(.cyan.opacity(0.17), in: RoundedRectangle(cornerRadius: 15, style: .continuous)) } }
+    private func seek(by seconds: Double) { guard let player else { return }; seek(to: max(0, player.currentTime().seconds + seconds)) }
+    private func seek(to seconds: Double) { player?.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
+    private func togglePlay() { guard let player else { return }; isPlaying.toggle(); isPlaying ? player.playImmediately(atRate: rate) : player.pause() }
+    private func toggleRate() { guard let player else { return }; rate = rate == 1 ? 2 : 1; if isPlaying { player.rate = rate } }
+    private func beginBookmark() { guard let seconds = player?.currentTime().seconds else { return }; bookmarkSeconds = seconds; showBookmarkEditor = true }
+    private func toggleFullscreen() { isFullscreen.toggle(); OrientationLock.set(isFullscreen ? .landscape : .portrait) }
+    private func timeText(_ seconds: Double) -> String { guard seconds.isFinite else { return "00:00" }; let value = max(0, Int(seconds)); return value >= 3600 ? String(format: "%d:%02d:%02d", value / 3600, (value / 60) % 60, value % 60) : String(format: "%02d:%02d", value / 60, value % 60) }
+    private func requestPreview(at seconds: Double) {
+        guard Date().timeIntervalSince(lastPreviewRequest) > 0.12 else { return }
+        lastPreviewRequest = Date()
+        let url = store.fileURL(for: video)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 300, height: 170)
+            guard let image = try? generator.copyCGImage(at: CMTime(seconds: seconds, preferredTimescale: 600), actualTime: nil) else { return }
+            DispatchQueue.main.async { previewImage = UIImage(cgImage: image) }
         }
     }
-    private func seek(by seconds: Double) { guard let player else { return }; let current = player.currentTime().seconds; seek(to: max(0, current + seconds)) }
-    private func seek(to seconds: Double) { player?.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
-    private func toggleRate() { guard let player else { return }; rate = rate == 1 ? 2 : 1; player.rate = rate }
-    private func saveBookmark() { guard let seconds = player?.currentTime().seconds else { return }; store.addBookmark(videoID: video.id, at: seconds) }
+}
+
+private struct ZoomablePlayerSurface: UIViewRepresentable {
+    let player: AVPlayer
+    func makeUIView(context: Context) -> PlayerSurface { PlayerSurface(player: player) }
+    func updateUIView(_ view: PlayerSurface, context: Context) { view.playerLayer.player = player }
+    final class PlayerSurface: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+        private var zoomScale: CGFloat = 1
+        private var offset = CGPoint.zero
+        init(player: AVPlayer) {
+            super.init(frame: .zero)
+            playerLayer.player = player
+            playerLayer.videoGravity = .resizeAspect
+            addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:))))
+            addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
+            let doubleTap = UITapGestureRecognizer(target: self, action: #selector(resetZoom))
+            doubleTap.numberOfTapsRequired = 2
+            addGestureRecognizer(doubleTap)
+        }
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        @objc private func pinch(_ recognizer: UIPinchGestureRecognizer) { if recognizer.state == .changed || recognizer.state == .ended { zoomScale = min(max(recognizer.scale, 1), 3); applyTransform() } }
+        @objc private func pan(_ recognizer: UIPanGestureRecognizer) { guard zoomScale > 1 else { return }; offset = recognizer.translation(in: self); applyTransform() }
+        @objc private func resetZoom() { zoomScale = 1; offset = .zero; transform = .identity }
+        private func applyTransform() { transform = CGAffineTransform(translationX: offset.x, y: offset.y).scaledBy(x: zoomScale, y: zoomScale) }
+    }
+}
+
+private struct BookmarkEditor: View {
+    let seconds: Double; let save: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var note = ""
+    var body: some View { NavigationStack { Form { Section("收藏位置") { Text(timeText(seconds)) }; Section("备注（可选）") { TextField("例如：重点讲解", text: $note, axis: .vertical).lineLimit(3...6) } }.navigationTitle("收藏节点").toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }; ToolbarItem(placement: .confirmationAction) { Button("保存") { save(note.isEmpty ? nil : note) } } } } }
+    private func timeText(_ seconds: Double) -> String { String(format: "%02d:%02d", Int(seconds) / 60, Int(seconds) % 60) }
 }
 
 private struct BookmarkList: View {
+    @ObservedObject var store: VideoLibraryStore
     let bookmarks: [VideoBookmark]; let select: (VideoBookmark) -> Void
+    @State private var editingBookmark: VideoBookmark?
+    @State private var noteText = ""
     var body: some View {
-        NavigationStack { List(bookmarks) { bookmark in Button { select(bookmark) } label: { Text(timeText(bookmark.seconds)).font(.headline) } }.overlay { if bookmarks.isEmpty { ContentUnavailableView("暂无收藏节点", systemImage: "bookmark") } }.navigationTitle("收藏节点") }
+        NavigationStack {
+            List(bookmarks) { bookmark in
+                Button { select(bookmark) } label: {
+                    VStack(alignment: .leading, spacing: 5) { Text(timeText(bookmark.seconds)).font(.headline); if let note = bookmark.note, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(.secondary) } }
+                }
+                .contextMenu {
+                    Button { editingBookmark = bookmark; noteText = bookmark.note ?? "" } label: { Label("编辑备注", systemImage: "pencil") }
+                    Button(role: .destructive) { store.deleteBookmark(bookmark) } label: { Label("删除节点", systemImage: "trash") }
+                }
+            }
+            .overlay { if bookmarks.isEmpty { ContentUnavailableView("暂无收藏节点", systemImage: "bookmark") } }
+            .navigationTitle("收藏节点")
+            .alert("编辑备注", isPresented: Binding(get: { editingBookmark != nil }, set: { if !$0 { editingBookmark = nil } })) { TextField("备注", text: $noteText); Button("取消", role: .cancel) { editingBookmark = nil }; Button("保存") { if let editingBookmark { store.updateBookmark(editingBookmark, note: noteText) }; editingBookmark = nil } }
+        }
     }
     private func timeText(_ seconds: Double) -> String { String(format: "%02d:%02d", Int(seconds) / 60, Int(seconds) % 60) }
 }
