@@ -142,19 +142,29 @@ struct CalculatorHomeView: View {
     private func tap(_ key: String) {
         switch key {
         case "AC": expression = ""; result = "0"
-        case "⌫": if !expression.isEmpty { expression.removeLast(); result = CalculatorEngine.evaluate(expression) }
+        case "⌫":
+            guard !expression.isEmpty else { return }
+            expression.removeLast()
+            refreshResult()
         case "±":
-            if !expression.isEmpty { expression = "-(\(expression))"; result = CalculatorEngine.evaluate(expression) }
+            guard !expression.isEmpty else { return }
+            expression = expression.hasPrefix("-") ? String(expression.dropFirst()) : "-" + expression
+            refreshResult()
         case "=":
-            let finalResult = CalculatorEngine.evaluate(expression)
-            guard finalResult != "错误" else { result = finalResult; return }
-            if !expression.isEmpty { history.insert(Calculation(expression: expression, result: finalResult), at: 0) }
+            guard let finalValue = CalculatorEngine.evaluate(expression), !expression.isEmpty else { result = "错误"; return }
+            let finalResult = CalculatorEngine.format(finalValue)
+            history.insert(Calculation(expression: expression, result: finalResult), at: 0)
             result = finalResult
             expression = finalResult
         default:
             expression += key == "−" ? "-" : key
-            result = CalculatorEngine.evaluate(expression)
+            refreshResult()
         }
+    }
+
+    private func refreshResult() {
+        if expression.isEmpty { result = "0" }
+        else if let value = CalculatorEngine.evaluate(expression) { result = CalculatorEngine.format(value) }
     }
 }
 
