@@ -8,6 +8,7 @@ struct CalculatorHomeView: View {
     @State private var showHistory = false
     @State private var showVault = false
     @StateObject private var videoLibrary = VideoLibraryStore()
+    @StateObject private var cgLibrary = CGLibraryStore()
 
     enum Tab: String, CaseIterable {
         case calculator = "计算"
@@ -49,7 +50,7 @@ struct CalculatorHomeView: View {
             }
             .presentationDetents([.medium, .large])
         }
-        .fullScreenCover(isPresented: $showVault) { VideoVaultView(store: videoLibrary) }
+        .fullScreenCover(isPresented: $showVault) { PrivateLibraryView(videoLibrary: videoLibrary, cgLibrary: cgLibrary) }
     }
 
     private var calculator: some View {

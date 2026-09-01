@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 
 struct VideoVaultView: View {
     @ObservedObject var store: VideoLibraryStore
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @State private var selectedCategoryID: UUID?
     @State private var isImporting = false
@@ -28,7 +29,12 @@ struct VideoVaultView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
+            if embedded { vaultContent } else { NavigationStack { vaultContent } }
+        }
+    }
+
+    private var vaultContent: some View {
             ZStack {
                 LinearGradient(colors: [.black, Color(red: 0.04, green: 0.07, blue: 0.12)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
                 ScrollView {
@@ -76,7 +82,7 @@ struct VideoVaultView: View {
             .navigationTitle("视频资料库")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("返回") { dismiss() } }
+                if !embedded { ToolbarItem(placement: .topBarLeading) { Button("返回") { dismiss() } } }
                 ToolbarItem(placement: .topBarTrailing) { Menu { Picker("排序", selection: $sortOrder) { ForEach(SortOrder.allCases) { Text($0.rawValue).tag($0) } } } label: { Image(systemName: "arrow.up.arrow.down") } }
             }
             .searchable(text: $searchText, prompt: "搜索视频名称")
@@ -96,7 +102,6 @@ struct VideoVaultView: View {
                 Button("保存") { if let videoToRename { store.rename(video: videoToRename, to: renameText) }; videoToRename = nil }
             }
             .alert("无法导入视频", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) { Button("好", role: .cancel) {} } message: { Text(importError ?? "") }
-        }
         .preferredColorScheme(.dark)
     }
 
